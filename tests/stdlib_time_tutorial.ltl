@@ -2,6 +2,7 @@
 // The pinned formatting vector assumes the process timezone is UTC.
 // The pytest wrapper sets TZ=UTC before launching the Lateralus test runner.
 
+import testing
 import stdlib.time
 
 @test
