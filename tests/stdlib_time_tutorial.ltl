@@ -1,0 +1,33 @@
+// tests/stdlib_time_tutorial.ltl
+// The pinned formatting vector assumes the process timezone is UTC.
+// The pytest wrapper sets TZ=UTC before launching the Lateralus test runner.
+
+import stdlib.time
+
+@test
+fn test_time_formatting_pinned_utc_vector() {
+    let timestamp = 1700000000.0
+    assert_eq(format_iso(timestamp), "2023-11-14T22:13:20", "UTC ISO-style timestamp")
+    assert_eq(format_date(timestamp), "2023-11-14", "UTC calendar date")
+}
+
+@test
+fn test_wall_clock_and_monotonic_counter() {
+    let wall_clock = now()
+    assert_true(wall_clock > 0.0, "now returns positive Unix seconds")
+
+    let first = perf_counter()
+    let second = perf_counter()
+    assert_true(second >= first, "performance counter is monotonic")
+
+    let duration_ms = elapsed_ms(first)
+    assert_true(duration_ms >= 0.0, "elapsed milliseconds are non-negative")
+    assert_true(duration_ms < 10000.0, "immediate elapsed interval is bounded")
+}
+
+@test
+fn test_zero_length_sleep_is_valid() {
+    let started = perf_counter()
+    sleep(0.0)
+    assert_true(elapsed_ms(started) >= 0.0, "zero-second sleep returns")
+}
