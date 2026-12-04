@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Working with Time in Lateralus</title>
+  <link rel="stylesheet" href="../ltlml.css">
+</head>
+<body>
+  <nav class="ltlml-nav">
+    <span class="nav-brand">LATERALUS</span>
+    <a href="../index.ltlml">Home</a>
+    <a href="../tutorial.ltlml">Tutorial</a>
+    <a href="../cookbook.ltlml">Cookbook</a>
+    <a href="../language-spec.ltlml">Spec</a>
+    <a href="../quick-reference.ltlml">Quick Ref</a>
+    <a href="../architecture.ltlml">Architecture</a>
+  </nav>
+  <div id="ltlml-render" class="ltlml-document"></div>
+  <script id="ltlml-source" type="text/ltlml">
+---
+title: "Working with Time in Lateralus"
+author: xmejl
+date: 2026-12-04
+abstract: A practical guide to Unix timestamps, local-time formatting, monotonic clocks, elapsed milliseconds, and blocking sleep with stdlib.time.
+---
+
+# Working with Time in Lateralus
+
+Time APIs are easier to use correctly when you separate two different questions:
+
+- "What time is it?" asks for a wall-clock timestamp.
+- "How long did that take?" asks for an elapsed duration.
+
+Lateralus provides both through <code>stdlib.time</code>. The functions are small, but choosing the right clock matters for logs, measurements, and repeatable tests.
+
+## Import the module
+
+~~~lateralus
+import stdlib.time
+~~~
+
+The module exposes <code>now</code>, <code>format_iso</code>, <code>format_date</code>, <code>perf_counter</code>, <code>elapsed_ms</code>, and <code>sleep</code>.
+
+## 1. Read the current wall-clock time
+
+<code>now()</code> returns the current Unix timestamp in seconds as a float. Unix timestamps count seconds from the Unix epoch.
+
+~~~lateralus
+import stdlib.time
+
+let stamp = now()
+println("Unix seconds: {stamp}")
+println("Local timestamp: {format_iso(stamp)}")
+println("Local date: {format_date(stamp)}")
+~~~
+
+Use the numeric timestamp for storage or arithmetic when the surrounding system agrees on the epoch and timezone convention. Use the formatting functions for local display.
+
+### Important: the formatter uses the host's local timezone
+
+The current implementation of <code>format_iso(ts)</code> and <code>format_date(ts)</code> calls the host's <code>localtime</code> conversion. The returned timestamp has the shape <code>YYYY-MM-DDTHH:MM:SS</code>, but it does not include a UTC offset or a trailing <code>Z</code>.
+
+That means the function name does not make the result UTC. The same input timestamp can produce different calendar dates and clock times on machines in different timezones. Do not label this output as UTC or use it as an unambiguous cross-timezone interchange value. If an API requires UTC or RFC 3339, convert explicitly at the system boundary and include the timezone information.
+
+## 2. Measure elapsed time with a monotonic clock
+
+Use <code>perf_counter()</code> to measure a duration. It returns a high-resolution counter whose origin is intentionally unspecified. Compare two readings; do not interpret either reading as a calendar timestamp.
+
+<code>elapsed_ms(start)</code> takes a start value returned by <code>perf_counter()</code> and returns the elapsed duration in milliseconds.
+
+~~~lateralus
+import stdlib.time
+
+let started = perf_counter()
+sleep(0.02)
+let duration_ms = elapsed_ms(started)
+
+println("Waited approximately {duration_ms} ms")
+~~~
+
+The example requests a 20 ms sleep. The actual elapsed time can be longer because the operating system scheduler may wake the process later.
+
+## 3. Time a calculation
+
+For CPU work, measure the operation itself rather than subtracting two wall-clock timestamps.
+
+~~~lateralus
+import stdlib.time
+
+let started = perf_counter()
+let total = 0
+
+for i in range(100000) {
+    total = total + i
+}
+
+let duration_ms = elapsed_ms(started)
+println("Checksum: {total}")
+println("Calculation took {duration_ms} ms")
+~~~
+
+This pattern is suitable for a local benchmark or diagnostic measurement. Repeat the operation if you need a stable benchmark; one run is not a performance guarantee.
+
+## 4. Understand sleep
+
+<code>sleep(seconds)</code> blocks the current thread for at least the requested interval, subject to scheduler and runtime behavior. It is useful for a deliberate pause in a small script or demo. It is not a scheduler, deadline manager, or precise real-time timer.
+
+For repeated work, prefer an application-level scheduling mechanism rather than building a busy loop around <code>sleep</code>.
+
+## 5. Reproduce a pinned formatting vector
+
+The following input is a fixed Unix timestamp:
+
+| Input | UTC date | UTC timestamp |
+|---|---|---|
+| <code>1700000000.0</code> | <code>2023-11-14</code> | <code>2023-11-14T22:13:20</code> |
+
+Because the module formats in the host's local timezone, run the pinned test with <code>TZ=UTC</code> on a POSIX environment:
+
+~~~sh
+TZ=UTC lateralus test tests/stdlib_time_tutorial.ltl
+lateralus run examples/time_tutorial.ltl
+~~~
+
+The test file contains the exact expected strings. The Python test wrapper used by the repository's pytest suite launches the Lateralus test runner with <code>TZ=UTC</code>, so the vector is exercised in CI rather than merely shown in documentation.
+
+## Choosing the right function
+
+| Need | Use | Why |
+|---|---|---|
+| Current Unix timestamp | <code>now()</code> | Wall-clock time in epoch seconds |
+| Human-readable local display | <code>format_iso(ts)</code>, <code>format_date(ts)</code> | Uses the host's local timezone |
+| Measuring a duration | <code>perf_counter()</code> | Monotonic, high-resolution counter |
+| Milliseconds since a start reading | <code>elapsed_ms(start)</code> | Converts a counter difference to milliseconds |
+| Deliberate blocking pause | <code>sleep(seconds)</code> | Suspends the current thread |
+
+## Common mistakes
+
+- Do not use <code>now()</code> as a benchmark clock. The wall clock can be adjusted.
+- Do not subtract a <code>perf_counter()</code> reading from a Unix timestamp. They have different origins.
+- Do not assume <code>format_iso()</code> returns UTC. It currently formats local time and omits the offset.
+- Do not assume <code>sleep(0.02)</code> resumes at exactly 20 ms. Scheduling can add delay.
+- Do not treat <code>elapsed_ms(start)</code> as seconds; its result is milliseconds.
+
+The practical rule is simple: use <code>now()</code> for wall-clock timestamps, <code>perf_counter()</code> for durations, and make timezone assumptions explicit wherever a formatted timestamp crosses a system boundary.
+
+  </script>
+  <script src="../ltlml.js"></script>
+</body>
+</html>
