@@ -1,0 +1,26 @@
+// examples/time_tutorial.ltl
+// Demonstrates wall-clock timestamps and monotonic elapsed-time measurement.
+
+import stdlib.time
+
+fn main() {
+    // This fixed value formats as shown when the host timezone is UTC.
+    let pinned_timestamp = 1700000000.0
+    println("Pinned timestamp (UTC host): {format_iso(pinned_timestamp)}")
+    println("Pinned date (UTC host): {format_date(pinned_timestamp)}")
+
+    // now() is a wall-clock Unix timestamp in seconds.
+    let current_timestamp = now()
+    println("Current Unix seconds: {current_timestamp}")
+    println("Host-local timestamp: {format_iso(current_timestamp)}")
+    println("Host-local date: {format_date(current_timestamp)}")
+
+    // perf_counter() measures durations. Its value is not a calendar time.
+    let started = perf_counter()
+    sleep(0.02)
+    let duration_ms = elapsed_ms(started)
+    println("Requested sleep: 20 ms")
+    println("Measured elapsed time: {duration_ms} ms")
+}
+
+main()
